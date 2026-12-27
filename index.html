@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' https://www.googleapis.com; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="edition" content="alone">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1F3A">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="المشوار">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>المشوار</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+<div id="offline" hidden>بلا إنترنت: تتصفح نسختك المحفوظة</div>
+<nav id="tabs" hidden></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>يحتاج البرنامج إلى تفعيل JavaScript.</noscript>
+</body>
+</html>
