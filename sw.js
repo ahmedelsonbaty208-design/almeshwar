@@ -1,11 +1,11 @@
 /** Keeps the app and recently seen pictures on the device. News itself is in the app's own database. */
-const SHELL = "shell-1", PICTURES = "pictures-1", MAX_PICTURES = 120;
+// Change the number of the shell with every release: the files are stored together, and served together.
+const SHELL = "shell-2", PICTURES = "pictures-1", MAX_PICTURES = 120;
 const FILES = ["./", "app.css", "app.js", "core.js", "report.js", "folder.js", "reader.js", "pdfium/pdfium.js", "pdfium/pdfium.wasm", "cairo.woff2", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));
-  self.skipWaiting();
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const name of await caches.keys()) if (name !== SHELL && name !== PICTURES) await caches.delete(name);
@@ -19,18 +19,10 @@ self.addEventListener("fetch", (e) => {
   else if (url.origin === location.origin && !/\/(api|docs|openapi)/.test(url.pathname)) e.respondWith(shell(e.request));
 });
 
-/** The newest version when the server answers within three seconds, else the stored one. */
+/** The stored file. All come from one release, so a new file never meets an old one after a slow connection. */
 async function shell(request) {
-  const cache = await caches.open(SHELL);
-  const key = request.mode === "navigate" ? "./" : request;
-  const stored = await cache.match(key, { ignoreSearch: true });
-  const fresh = fetch(request.mode === "navigate" ? "./" : request, { cache: "no-cache" }).then(async (r) => {
-    if (r.ok) await cache.put(key, r.clone());
-    return r;
-  });
-  if (!stored) return fresh;
-  const late = new Promise((r) => setTimeout(r, 3000));
-  return Promise.race([fresh.catch(() => stored), late.then(() => stored)]).then((r) => (r.ok ? r : stored));
+  const stored = await (await caches.open(SHELL)).match(request.mode === "navigate" ? "./" : request, { ignoreSearch: true });
+  return stored ?? fetch(request);
 }
 
 async function picture(request) {

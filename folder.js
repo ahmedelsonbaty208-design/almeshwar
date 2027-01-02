@@ -17,7 +17,7 @@ const ERRORS = {
   Refused: "رفض Google الطلب. إذا وضعت قيودًا على المفتاح فاسمح له باستخدام Google Drive API، وبدون قيود على التطبيقات.",
   Unreadable: "تعذرت قراءة الملف. ربما ليس من ملفات السنوات أو تغيّرت طريقة إنشائه، ولم يُضف منه شيء.",
 };
-class FolderError extends Error { constructor(reason) { super(ERRORS[reason] ?? ERRORS.Unreadable); } }
+class FolderError extends Error { constructor(reason) { super(ERRORS[reason] ?? ERRORS.Unreadable); this.reason = reason; } }
 
 // ---- The user's key, encrypted with one that the browser never hands out.
 const sealer = async () => {
@@ -91,22 +91,34 @@ function read(buffer) {
 let running = null;
 export const isReading = () => running !== null;
 export const isDue = async () => Math.abs(Date.now() - ((await get("meta", "folder_last")) ?? 0)) > EVERY;
-/** Reads the files that changed. Returns how many articles were new. */
-export function check(progress = () => {}) {
+/**
+ * Reads the files that changed. Returns how many articles were new. One file that can't be read doesn't hold up the
+ * others; a quiet run doesn't download that version of it again.
+ */
+export function check(progress = () => {}, quiet = false) {
   running ??= (async () => {
     const { key, id } = await savedKey();
     let added = 0;
+    const unreadable = [];
     for (const file of await list(key, id)) {
-      const mark = `folder_read:${file.id}`;
+      const mark = `folder_read:${file.id}`, bad = `folder_bad:${file.id}`;
       if (file.md5Checksum && (await get("meta", mark)) === file.md5Checksum) continue;
-      if (Number(file.size ?? 0) > MAX_FILE) throw new FolderError("Unreadable");
-      progress(file.name);
-      const response = await ask(key, `${API}/${encodeURIComponent(file.id)}?alt=media`);
-      const content = await response.arrayBuffer().catch(() => { throw new FolderError("Network"); });
-      added += await add(await read(content), [mark, file.md5Checksum]);
+      if (quiet && file.md5Checksum && (await get("meta", bad)) === file.md5Checksum) continue;
+      try {
+        if (Number(file.size ?? 0) > MAX_FILE) throw new FolderError("Unreadable");
+        progress(file.name);
+        const response = await ask(key, `${API}/${encodeURIComponent(file.id)}?alt=media`);
+        const content = await response.arrayBuffer().catch(() => { throw new FolderError("Network"); });
+        added += await add(await read(content), [mark, file.md5Checksum]);
+      } catch (e) {
+        if (e.reason !== "Unreadable") throw e;  // no connection, or the key: the other files would fail too
+        unreadable.push(file.name);
+        if (file.md5Checksum) await setMeta(bad, file.md5Checksum);
+      }
     }
     await setMeta("folder_last", Date.now());
     await reload();
+    if (unreadable.length) throw new Error(`تعذرت قراءة \u2066${unreadable.join(", ")}\u2069. المواد الجديدة من بقية الملفات: ${added}.`);
     return added;
   })().finally(() => { running = null; });
   return running;

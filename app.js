@@ -7,8 +7,12 @@ import {
 import { backup, counts, csv, pdf, restore, tally } from "./report.js";
 
 /** The iPhone copy reads the news folder itself; the server's copy leaves that to the server. */
-const folder = ALONE ? await import("./folder.js") : null;
 const view = document.getElementById("view");
+let folder = null;
+if (ALONE) try { folder = await import("./folder.js"); } catch (e) {  // iOS before 16.4 cannot read that file at all
+  view.replaceChildren(h("p", { class: "empty" }, "تعذر تشغيل البرنامج. يحتاج iOS 16.4 أو أحدث: افتح إعدادات الآيفون ← عام ← تحديث البرنامج. إذا كان هاتفك محدّثًا فتأكد من الإنترنت ثم افتح البرنامج مرة أخرى."));
+  throw e;
+}
 const tabs = document.getElementById("tabs");
 const ICONS = {
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z", news: "M4 4h16v16H4zM8 8h8M8 12h8M8 16h5", saved: "M6 4h12v16l-6-5-6 5z",
@@ -56,9 +60,16 @@ function icon(name) {
 function drawTabs(page) {
   tabs.hidden = false;
   tabs.replaceChildren(...TABS.filter(([key]) => key !== "manage" || session.can("admin", "editor")).map(([key, label]) =>
-    h("a", { href: `#/${key}`, "aria-current": key === page && "page" }, icon(key), label)));
+    h("a", { href: `#/${key}`, "aria-current": key === page && "page",
+      onclick: () => { if (key === page) view.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } }, icon(key), label)));
 }
-const heading = (text, ...more) => h("div", { class: "row top" }, h("h1", { class: "grow" }, text), more);
+/** The bar on top of every page. It is dark in both themes: an iPhone writes the clock in white over it. */
+const heading = (text, ...more) => h("header", { class: "bar-top" }, h("div", {}, h("h1", { class: "grow" }, text), more));
+const monthFormat = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { month: "long", year: "numeric", timeZone: "UTC" });
+const monthOf = (a) => (a.publishedAt ? iso(a.publishedAt).slice(0, 7) : "");
+/** The stories under the name of their month, as in an archive. */
+const byMonth = (list) => [...groupBy(list, monthOf)].map(([month, items]) => h("section", { class: "month" },
+  h("h2", {}, month ? monthFormat.format(Date.parse(`${month}-01`)) : "بلا تاريخ"), h("div", { class: "panel" }, items.map((a) => card(a)))));
 
 // ---- Pieces.
 const showPictures = () => localStorage.getItem("pictures") !== "off";
@@ -93,7 +104,6 @@ function card(a, { large = false } = {}) {
       a.verification === "review" && h("span", { class: "tag warn" }, "يحتاج مراجعة"),
       data.notes.get(a.id)?.saved && h("span", { class: "tag warn" }, "محفوظ")));
 }
-/** One entry per story: its newest report among those that match. */
 /** One report for every story: the newest that has a picture, if any has. */
 const newest = (list) => [...groupBy(list, storyOf).values()].map((x) => x.find((a) => a.imageUrl) ?? x[0]);
 
@@ -146,7 +156,7 @@ async function checkFolder(quiet = false) {
   const show = (text) => { folderNote = text; for (const el of document.querySelectorAll(".folder-note")) el.textContent = text; };
   show("جارٍ الفحص…");
   try {
-    const added = await folder.check((name) => show(`جارٍ قراءة \u2066${name}\u2069…`));
+    const added = await folder.check((name) => show(`جارٍ قراءة \u2066${name}\u2069…`), quiet);
     if (added || !quiet) toast(added ? `المواد الجديدة: ${added}` : "لا توجد أخبار جديدة");
   } catch (e) {
     folderProblem = errorText(e);
@@ -231,9 +241,9 @@ function home() {
     h("section", { class: "stack" },
       error && h("p", { class: "notice" }, error),
       stories[0] ? card(stories[0], { large: true }) : h("p", { class: "empty" }, "لا توجد أخبار بعد. اضغط «تحديث الآن»."),
-      h("div", { class: "numbers" }, [["أخبار مختلفة", stories.length], ["آخر 30 يومًا", month], ["مصادر", new Set(data.articles.map((a) => a.sourceName)).size]]
-        .map(([label, n]) => h("div", { class: "card tight" }, h("b", {}, n), h("small", {}, label)))),
-      stories.slice(1, 10).map((a) => card(a)),
+      h("div", { class: "panel numbers" }, [["أخبار مختلفة", stories.length], ["آخر 30 يومًا", month], ["مصادر", new Set(data.articles.map((a) => a.sourceName)).size]]
+        .map(([label, n]) => h("div", {}, h("b", {}, n), h("small", {}, label)))),
+      stories.length > 1 && h("div", { class: "panel" }, stories.slice(1, 10).map((a) => card(a))),
       h("a", { class: "button", href: "#/news" }, "كل الأخبار"),
       ALONE ? folderCard() : h("div", { class: "card" }, h("p", {}, data.lastSync ? `آخر تحديث: ${dayTime(data.lastSync)}` : "لم يُحدَّث بعد"),
         h("button", { class: "main", disabled: isSyncing() || !session.signedIn, onclick: () => syncNow() }, isSyncing() ? "جارٍ التحديث…" : "تحديث الآن")),
@@ -270,14 +280,15 @@ function news() {
   }
   function draw() {
     const found = matching(), stories = newest(found);
-    list.replaceChildren(h("small", {}, counts(found)), ...stories.slice(0, filter.limit).map((a) => card(a)),
+    list.replaceChildren(h("small", {}, counts(found)), ...byMonth(stories.slice(0, filter.limit)),
       ...(stories.length ? [] : [h("p", { class: "empty" }, "لا توجد أخبار مطابقة. جرّب كلمة أقصر أو أزل التصفية.")]),
       ...(stories.length > filter.limit ? [h("button", { onclick: () => { filter.limit += 40; draw(); } }, "عرض المزيد")] : []));
   }
+  let typing;
   const box = h("input", { type: "search", value: filter.q, placeholder: "ابحث في كل الأخبار", "aria-label": "بحث", enterkeyhint: "search",
-    oninput: (e) => { filter.q = e.target.value; filter.limit = 40; draw(); } });
+    oninput: (e) => { filter.q = e.target.value; filter.limit = 40; clearTimeout(typing); typing = setTimeout(draw, 160); } });
   drawChips(); draw();
-  return [h("div", { class: "stack top" }, box, chips), list];
+  return [h("header", { class: "bar-top" }, h("h1", { class: "unseen" }, "الأخبار"), h("div", {}, box)), h("div", { class: "filters" }, chips), list];
 }
 function askRange(done) {
   const today = iso(Date.now());
@@ -290,8 +301,8 @@ function askRange(done) {
 
 function article(id) {
   const a = data.articles.find((x) => x.id === id);
-  const back = h("button", { class: "plain", onclick: () => (history.length > 1 ? history.back() : (location.hash = "#/home")) }, "→ رجوع");
-  if (!a) return [h("div", { class: "top" }, back), h("p", { class: "empty" }, "هذا الخبر غير موجود على الجهاز")];
+  const back = h("button", { class: "plain", onclick: () => (history.length > 1 ? history.back() : (location.hash = "#/home")) }, "رجوع");
+  if (!a) return [h("header", { class: "bar-top" }, h("div", {}, back)), h("p", { class: "empty" }, "هذا الخبر غير موجود على الجهاز")];
   const note = data.notes.get(id), text = a.bodyText ?? a.excerpt;
   const others = (data.stories.get(storyOf(a)) ?? []).filter((x) => x.id !== id);
   const saveButton = h("button", { "aria-pressed": String(Boolean(note?.saved)), onclick: async () => {
@@ -306,10 +317,10 @@ function article(id) {
   const noteBox = h("textarea", { oninput: later, onchange: store }, note?.note ?? "");
   const tagBox = h("input", { oninput: later, onchange: store, value: note?.tags ?? "" });
   const share = () => (navigator.share ? navigator.share({ title: a.headline, text: `${a.headline}\n${a.sourceName}`, url: a.url ?? undefined }).catch(() => {})
-    : navigator.clipboard.writeText([a.headline, a.sourceName, a.url].filter(Boolean).join("\n")).then(() => toast("نُسخ الخبر والرابط")));
+    : navigator.clipboard.writeText([a.headline, a.sourceName, a.url].filter(Boolean).join("\n")).then(() => toast("نُسخ الخبر والرابط"), () => toast("تعذر النسخ. افتح الخبر في موقعه وانسخ الرابط من هناك.")));
   const facts = [["تاريخ النشر", a.publishedAt && (a.dateOnly ? day(a.publishedAt) : dayTime(a.publishedAt))], ["تاريخ الاكتشاف", dayTime(a.discoveredAt)],
     ["الكاتب", a.author], ["التصنيف", categoryName(a.category)], ["درجة الثقة", `${a.confidence}% · ${a.verification === "confirmed" ? "مؤكد" : "يحتاج مراجعة"}`]];
-  return [h("div", { class: "row top" }, back, h("span", { class: "grow" }), saveButton, h("button", { onclick: share }, "مشاركة")),
+  return [h("header", { class: "bar-top" }, h("div", {}, back, h("span", { class: "grow" }), saveButton, h("button", { onclick: share }, "مشاركة"))),
     h("article", { class: "stack" }, h("small", {}, byline(a)), h("h1", {}, a.headline),
       h("div", { class: "row" }, h("span", { class: "tag" }, categoryName(a.category)), a.verification === "review" && h("span", { class: "tag warn" }, "يحتاج مراجعة")),
       a.removedByServer && h("div", { class: "notice" }, "أُزيل هذا الخبر من الخادم. بقيت نسختك لأنك حفظتها. ", h("button", { class: "danger", onclick: async () => {
@@ -321,7 +332,7 @@ function article(id) {
       a.archiveLevel !== "full" && h("p", { class: "small" }, text ? "نسخة جزئية: الفقرات التي تذكره فقط، حفاظًا على حقوق الناشر. النص الكامل في موقعه."
         : "العنوان والرابط فقط: الموقع لا يسمح بحفظ النص."),
       a.url && h("a", { class: "button main", href: a.url, target: "_blank", rel: "noopener noreferrer" }, "فتح الخبر في موقعه"),
-      others.length > 0 && [h("hr"), h("h3", {}, "نُشر أيضًا في"), others.map((o) => h("a", { href: `#/article/${o.id}` }, h("small", {}, byline(o)), h("br"), o.headline))],
+      others.length > 0 && [h("hr"), h("h3", {}, "نُشر أيضًا في"), h("div", { class: "panel" }, others.map((o) => h("a", { class: "also", href: `#/article/${o.id}` }, h("small", {}, byline(o)), o.headline)))],
       h("hr"), field("ملاحظتي", noteBox), field("وسومي (افصل بينها بمسافة)", tagBox), h("hr"), h("h3", {}, "بيانات الخبر"),
       h("dl", { class: "facts" }, facts.filter((f) => f[1]).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])))];
 }
@@ -334,7 +345,7 @@ function saved() {
         data.shares.map((s) => h("div", { class: "card" }, h("h3", {}, s.text || s.url), h("small", {}, dayTime(s.createdAt)), s.error && h("p", { class: "error" }, s.error),
           h("div", { class: "row" }, h("a", { class: "button", href: s.url, target: "_blank", rel: "noopener noreferrer" }, "فتح الرابط"),
             h("button", { class: "danger", onclick: async () => { await transact(["shares"], (t) => { t("shares").delete(s.id); }); await reload(); render(true); } }, "حذف"))))],
-      list.length ? list.map((a) => card(a)) : h("p", { class: "empty" }, "لم تحفظ أي خبر بعد. افتح خبرًا واضغط «حفظ الخبر»، أو اكتب عليه ملاحظة."))];
+      list.length ? h("div", { class: "panel" }, list.map((a) => card(a))) : h("p", { class: "empty" }, "لم تحفظ أي خبر بعد. افتح خبرًا واضغط «حفظ الخبر»، أو اكتب عليه ملاحظة."))];
 }
 function askLink() {
   ask("إضافة خبر", [field("رابط الخبر", h("input", { name: "url", type: "url", required: true, dir: "ltr", placeholder: "https://" })),
@@ -417,10 +428,13 @@ function settings() {
       h("button", { class: "chip", "aria-pressed": String(theme === key), onclick: () => { localStorage.setItem("theme", key); applyTheme(); render(true); } }, name))),
     h("label", { class: "check" }, h("input", { type: "checkbox", checked: showPictures(), onchange: (e) => localStorage.setItem("pictures", e.target.checked ? "on" : "off") }), "إظهار صور الأخبار")),
     h("div", { class: "card" }, h("h3", {}, "مساحة التخزين"), h("p", {}, counts(data.articles)), space,
-      h("div", { class: "row" }, h("button", { onclick: () => ask("حذف الصور", h("p", {}, "ستُحذف صور الأخبار من الجهاز. الأخبار وملاحظاتك تبقى كما هي."), "حذف", async () => {
-        await caches.delete("pictures-1"); toast("حُذفت الصور");
+      h("div", { class: "row" }, h("button", { onclick: () => ask("حذف الصور", h("p", {}, "ستُحذف صور الأخبار من الجهاز. الأخبار وملاحظاتك تبقى كما هي." + (ALONE ? " تعود صور كل سنة عندما يتغير ملفها في الفولدر." : "")), "حذف", async () => {
+        await caches.delete("pictures-1");
+        await transact(["meta"], (s) => { s("meta").delete(IDBKeyRange.bound("picture:", "picture:\uffff")); });  // those out of the folder's files
+        toast("حُذفت الصور"); render(true);
       }, { danger: true }) }, "حذف الصور"),
-      h("button", { class: "danger", onclick: () => ask("حذف كل البيانات", h("p", {}, "ستُحذف من هذا الجهاز كل الأخبار ومحفوظاتك وملاحظاتك. أنشئ نسخة احتياطية أولًا إن أردت الاحتفاظ بها."), "حذف الكل", async () => {
+      h("button", { class: "danger", onclick: () => ask("حذف كل البيانات", h("p", {}, `ستُحذف من هذا الجهاز كل الأخبار ومحفوظاتك وملاحظاتك${ALONE ? "، ومعها مفتاح Google ورابط الفولدر" : ""}. أنشئ نسخة احتياطية أولًا إن أردت الاحتفاظ بها.`), "حذف الكل", async () => {
+        localStorage.removeItem("sync_error"); folderProblem = ""; report = null;
         await transact(["articles", "annotations", "shares", "meta"], (s) => { for (const n of ["articles", "annotations", "shares", "meta"]) s(n).clear(); });
         await caches.delete("pictures-1"); await signOut(); await reload(); render();
       }, { danger: true }) }, "حذف كل البيانات"))),
@@ -430,7 +444,7 @@ function settings() {
         ask("النسخة جاهزة", h("p", {}, "احفظها في مكان آمن."), "حفظ أو مشاركة", () => deliver(file, `almeshwar-${iso(Date.now())}.mshwr`));
       }) }, "إنشاء نسخة احتياطية"), restoreButton("استعادة نسخة"))),
     installHelp(),
-    h("div", { class: "card" }, h("h3", {}, "عن البرنامج"), h("p", { class: "small" }, "المشوار، الإصدار 1.3. يجمع الأخبار المنشورة علنًا عن د. محمود سعيد، مدير عام معهد ناصر للبحوث والعلاج. الحقوق محفوظة لناشري الأخبار.")))];
+    h("div", { class: "card" }, h("h3", {}, "عن البرنامج"), h("p", { class: "small" }, "المشوار، الإصدار 1.4. يجمع الأخبار المنشورة علنًا عن د. محمود سعيد، مدير عام معهد ناصر للبحوث والعلاج. الحقوق محفوظة لناشري الأخبار.")))];
 }
 
 // ---- Notifications. On an iPhone they exist only in the installed app (iOS 16.4 or later).
@@ -474,12 +488,19 @@ addEventListener("offline", connection);
 addEventListener("online", () => { connection(); syncNow(true); });
 document.addEventListener("visibilitychange", async () => { if (!document.hidden && folder && await folder.isDue()) checkFolder(true); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (data.lastSync ?? 0) > 10 * 60000) syncNow(true); });
-setInterval(() => { if (!document.hidden) syncNow(true); }, 30 * 60000);
+setInterval(async () => {
+  if (document.hidden) return;
+  syncNow(true);
+  if (folder && await folder.isDue()) checkFolder(true);
+}, 30 * 60000);
 navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.open) syncNow(true).then(() => { location.href = e.data.open; }); });
 
 applyTheme();
 connection();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => toast("وصل تحديث للبرنامج. أغلقه وافتحه مرة أخرى لتشغيله."), { once: true });
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 try {
   await reload();
 } catch {

@@ -84,3 +84,42 @@ dialog::backdrop { background: #0008; } dialog form { display: flex; flex-direct
 input[type=search] { border-radius: 26px !important; padding-inline: 20px !important; }
 .numbers .card { padding: 10px 14px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: start; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; } th { color: var(--soft); font-weight: 600; }
+
+/* ---- 1.4: one dark bar on every page, and the archive as ruled panels under the months. */
+:root { --bar-ink: #fff; }
+main > .bar-top { position: sticky; top: 0; z-index: 5; max-width: none; background: var(--navy); color: var(--bar-ink);
+  border-bottom: 3px solid var(--gold); padding: calc(env(safe-area-inset-top) + 8px) 16px 8px; }
+.bar-top > div { display: flex; gap: 8px; align-items: center; max-width: 828px; min-height: 46px; margin: auto; }
+.bar-top h1 { font-size: 21px; font-weight: 700; }
+.bar-top button { color: #fff; border-color: #ffffff59; padding-inline: 16px; }
+.bar-top button.plain { padding-inline: 4px; } .bar-top button.plain::before { content: ""; width: 9px; height: 9px; margin-inline-end: 8px;
+  border: solid currentColor; border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
+.bar-top button[aria-pressed=true] { background: var(--gold); color: var(--navy); border-color: transparent; }
+.bar-top input { color: var(--ink); border-color: transparent !important; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hero { padding-bottom: 20px; } .hero h1 { font-size: 27px; font-weight: 800; line-height: 1.35; } .hero p { font-size: 15px; }
+.stack { gap: 16px; margin-top: 16px; } .stack.tight { gap: 6px; }
+.filters { padding-top: 12px; }
+.filters .chips select, .filters .chip { min-height: 44px; }
+.panel { background: var(--card); border-radius: 12px; overflow: hidden; }
+.panel > * + * { border-top: 1px solid var(--line); }
+.panel .card { border-radius: 0; background: none; padding: 16px; }
+.month { display: flex; flex-direction: column; gap: 8px; } .month > h2 { font-size: 18px; font-weight: 700; margin-top: 8px; }
+.card { border-radius: 12px; } .card > h2, .card > h3 { font-size: 18px; font-weight: 700; }
+.story h3 { font-size: 16.5px; font-weight: 700; } .story.large h2 { font-size: 22px; font-weight: 800; line-height: 1.5; padding: 0; }
+.story p { -webkit-line-clamp: 2; } .story .thumb { width: 96px; height: 96px; border-radius: 8px; }
+.story:active, .also:active { background: var(--tint); }
+.tag { border-radius: 4px; }
+.numbers { display: flex; gap: 0; text-align: center; } .numbers > div { flex: 1; padding: 12px 6px 10px; }
+.panel.numbers > * + * { border-top: 0; border-inline-start: 1px solid var(--line); }
+.numbers b { font-size: 25px; font-weight: 800; line-height: 1.3; }
+.also { display: block; padding: 12px 16px; color: var(--ink); text-decoration: none; font-weight: 600; line-height: 1.6; } .also small { display: block; font-weight: 400; }
+article.stack > h1 { font-size: 25px; font-weight: 800; line-height: 1.5; }
+article .text { font-size: 17.5px; line-height: 1.95; }
+.chip { border-radius: 8px; min-height: 42px; } .chip[aria-pressed=true] { background: var(--blue); color: var(--on-blue); }
+button, .button { border-radius: 10px; min-height: 46px; } button.plain { border-radius: 8px; }
+.hero > .find, input[type=search] { border-radius: 10px !important; padding-inline: 16px !important; }
+#tabs { border-top: 1px solid var(--line); background: var(--card); } #tabs a { min-height: 52px; justify-content: center; font-size: 12.5px; border-radius: 8px; }
+#tabs a[aria-current] svg { stroke-width: 2.4; }
+.empty { padding-block: 64px; }
+.error { margin: 0; }

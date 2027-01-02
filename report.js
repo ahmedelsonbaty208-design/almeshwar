@@ -67,7 +67,7 @@ export async function pdf(title, period, articles, progress = () => {}) {
     const top = Math.max(...list.map((x) => x[1]));
     for (const [name, n] of list) {
       await room(17);
-      font(10); c.fillStyle = INK; c.textAlign = "right"; c.direction = "rtl"; c.fillText(name, W - M, y + 12);
+      font(10); c.fillStyle = INK; c.textAlign = "right"; c.direction = "rtl"; c.fillText(name, W - M, y + 12, 152);  // a long name gets narrower, not under the bar
       const right = W - M - 160, length = ((W - 2 * M - 195) * n) / top;
       c.fillStyle = BLUE; c.fillRect(right - length, y + 5, length, 8);
       c.fillStyle = INK; c.fillText(String(n), right - length - 6, y + 12.5);
@@ -130,7 +130,7 @@ function build(pages) {
   object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${id(i)} 0 R`).join(" ")}] >>`);
   pages.forEach((page, i) => {
     const n = id(i), draw = `q ${W} 0 0 ${H} 0 0 cm /P Do Q`;
-    const notes = page.links.map((l) => `<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${l.box.map((v) => v.toFixed(1)).join(" ")}]`
+    const notes = page.links.filter((l) => URL.canParse?.(l.url) ?? /^https?:\/\/[\w.-]+(?:[/?#]|$)/.test(l.url)).map((l) => `<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${l.box.map((v) => v.toFixed(1)).join(" ")}]`
       + ` /A << /S /URI /URI (${new URL(l.url).href.replace(/[\\()]/g, "\\$&")}) >> >>`).join(" ");
     object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /P ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R /Annots [${notes}] >>`);
     object(n + 1, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
